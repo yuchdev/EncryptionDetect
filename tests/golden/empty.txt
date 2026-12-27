@@ -1,0 +1,10 @@
+File:        corpus/empty/empty.bin
+Size:        0 bytes
+Entropy:     0.000000 bits/byte
+Chi-square:  0.0 (p = 1.00)
+Mean:        0.00
+Serial corr: 0.0000
+Format:      none detected
+Verdict:     Empty (confidence 1.00)
+Evidence:    sample size 0 bytes: empty input
+Min compressed size: 0 bytes

@@ -1,7 +1,7 @@
 # 05.2 — JSON and CSV output
 
 **Milestone:** [/docs/roadmap/0005-batch-scanning-and-output/plan.md](/docs/roadmap/0005-batch-scanning-and-output/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As an integrator I want `--format json|jsonl|csv|text` with a
 stable, documented schema.

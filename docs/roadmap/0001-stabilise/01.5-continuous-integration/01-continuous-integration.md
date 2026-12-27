@@ -20,3 +20,16 @@ platforms.
 - A PR cannot merge with a red build.
 
 ## Required tests
+
+For this task the required test is the CI matrix itself plus a README check.
+
+- `ci_matrix_job_green_on_all_platforms` — the workflow runs build + `ctest
+  --output-on-failure` on ubuntu-latest (GCC, Clang), macos-latest (Clang),
+  windows-latest (MSVC) and every job passes on `master`; Boost is cached.
+- `ci_job_fails_on_failing_test` — a throwaway branch/PR with a failing test
+  turns the job red (one-off verification, recorded in the PR).
+- `readme_badge_present_and_targets_master` — README contains a workflow status
+  badge whose URL references this repository and `branch=master`; the badge
+  renders "passing" after the green run.
+- `branch_protection_requires_ci` — repository settings require the matrix jobs
+  as status checks before merge (manual check, recorded in status.md).

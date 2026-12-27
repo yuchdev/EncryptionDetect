@@ -1,0 +1,11 @@
+File:        fixtures/plain_text.txt
+Size:        138 bytes
+Entropy:     4.600955 bits/byte
+Chi-square:  1828.4 (p < 0.01)
+Mean:        93.61
+Serial corr: -0.0271
+Format:      none detected
+Verdict:     Text (confidence 0.11)
+Evidence:    entropy 4.6010 <= 5.5 and printable fraction 1.0000 >= 0.9; small
+             sample (N=138 bytes): low reliability
+Min compressed size: 79 bytes

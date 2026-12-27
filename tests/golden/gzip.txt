@@ -1,0 +1,11 @@
+File:        corpus/compressed/c_words_gzip.gz
+Size:        99,872 bytes
+Entropy:     7.994237 bits/byte
+Chi-square:  797.5 (p < 0.01)
+Mean:        127.88
+Serial corr: 0.0046
+Format:      gzip (Compressed)
+Verdict:     Compressed (confidence 0.97)
+Evidence:    magic signature gzip (category compressed) decides the class;
+             statistics agree: entropy 7.9942 bits per byte
+Min compressed size: 99,800 bytes

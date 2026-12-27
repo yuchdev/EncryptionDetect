@@ -1,7 +1,7 @@
 # 04.1 — Principled randomness threshold
 
 **Milestone:** [/docs/roadmap/0004-trustworthy-classification/plan.md](/docs/roadmap/0004-trustworthy-classification/plan.md)
-**Status:** Not started
+**Status:** Done (2026-11-10; see [status.md](/docs/roadmap/0004-trustworthy-classification/status.md))
 
 As a maintainer I want the epsilon used to decide "close enough to
 8.0" derived from sample size by formula rather than a hand-tuned table.

@@ -1,7 +1,7 @@
 # 02.3 — `ShannonEncryptionChecker` re-based on `ByteHistogram`
 
 **Milestone:** [/docs/roadmap/0002-histogram-streaming-api/plan.md](/docs/roadmap/0002-histogram-streaming-api/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As an existing library user I want the current public methods to
 keep working while they become thin wrappers over the new types.

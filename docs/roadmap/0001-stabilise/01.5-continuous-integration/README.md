@@ -1,7 +1,7 @@
 # 01.5 — Continuous integration
 
 **Milestone:** [/docs/roadmap/0001-stabilise/plan.md](/docs/roadmap/0001-stabilise/plan.md)
-**Status:** Not started
+**Status:** Done (CI run pending first push)
 
 As a maintainer I want every push built and tested on all three
 platforms.

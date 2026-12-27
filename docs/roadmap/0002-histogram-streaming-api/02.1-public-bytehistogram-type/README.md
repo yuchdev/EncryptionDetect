@@ -1,7 +1,7 @@
 # 02.1 — Public `ByteHistogram` type
 
 **Milestone:** [/docs/roadmap/0002-histogram-streaming-api/plan.md](/docs/roadmap/0002-histogram-streaming-api/plan.md)
-**Status:** Not started
+**Status:** Done (bench criterion pending 02.4)
 
 As a library consumer I want to accumulate byte counts
 incrementally and derive entropy and probabilities from the result.

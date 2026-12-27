@@ -1,7 +1,7 @@
 # 04.2 — Statistical test battery
 
 **Milestone:** [/docs/roadmap/0004-trustworthy-classification/plan.md](/docs/roadmap/0004-trustworthy-classification/plan.md)
-**Status:** Not started
+**Status:** Done (2026-11-10; see [status.md](/docs/roadmap/0004-trustworthy-classification/status.md))
 
 As an analyst I want the tests popularised by the `ent` utility —
 chi-square, arithmetic mean, serial correlation, and optionally Monte Carlo

@@ -1,7 +1,7 @@
 # 01.1 — Add a test target
 
 **Milestone:** [/docs/roadmap/0001-stabilise/plan.md](/docs/roadmap/0001-stabilise/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As a developer I want a `ctest`-driven unit-test target so that
 every later change can be verified automatically.

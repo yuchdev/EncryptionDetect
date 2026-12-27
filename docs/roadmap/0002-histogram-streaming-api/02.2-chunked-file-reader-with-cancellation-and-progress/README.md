@@ -1,7 +1,7 @@
 # 02.2 — Chunked file reader with cancellation and progress
 
 **Milestone:** [/docs/roadmap/0002-histogram-streaming-api/plan.md](/docs/roadmap/0002-histogram-streaming-api/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As a CLI user I want large files analysed at disk speed with a
 responsive progress bar and the ability to cancel with Ctrl+C on every

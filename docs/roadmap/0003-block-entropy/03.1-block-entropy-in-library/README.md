@@ -1,7 +1,7 @@
 # 03.1 — Block entropy in the library
 
 **Milestone:** [/docs/roadmap/0003-block-entropy/plan.md](/docs/roadmap/0003-block-entropy/plan.md)
-**Status:** Not started
+**Status:** Done (2026-11-10; see [status.md](/docs/roadmap/0003-block-entropy/status.md))
 
 As a library consumer I want per-block entropy for a file or
 buffer, with configurable block size and stride.

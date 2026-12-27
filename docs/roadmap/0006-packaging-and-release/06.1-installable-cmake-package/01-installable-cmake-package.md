@@ -20,3 +20,53 @@ As a downstream developer I want `find_package(entropy)` to work.
   installed package in CI.
 
 ## Required tests
+
+Boost.Test + ctest, plus CMake-script tests (`tests/cmake/*.cmake`, same pattern as
+`tests_not_built_when_option_off`). Script tests use their own work dir under the build tree, pass the
+parent's `CMAKE_CXX_COMPILER`/`CMAKE_BUILD_TYPE`, honour multi-config (`--config`), and label themselves
+`install`. "A#" = ambiguity in `../status.md`.
+
+Install and consume (the 0006 gate; CI job `install_and_consume` runs `ctest -L install`):
+
+- `install_and_consume` — `cmake --install <build> --prefix <build>/pfx`; configure and build
+  `examples/consumer/` with `-DCMAKE_PREFIX_PATH=<pfx>` (no source-tree include path, no `BOOST_ROOT`,
+  `-DCMAKE_DISABLE_FIND_PACKAGE_Boost=ON`); run it; it prints the entropy of a fixed 256-byte
+  all-values buffer (8.0 exactly) and the verdict of a fixed text buffer, and exits 0.
+- `install_layout_lists_expected_files` — the prefix holds exactly: `include/entropy/*.h` (public list, A10),
+  the library, `lib/cmake/entropy/{entropyConfig,entropyConfigVersion,entropyTargets*}.cmake` (A1), and
+  `bin/entropy_calculator`; no `entropy_calculator/` CLI headers, no tests, no bench.
+- `installed_headers_match_public_header_list` — every file in `entropy/include/entropy/` is either installed or
+  in an explicit exclusion list in the test (A10); adding a header without deciding fails.
+- `installed_headers_compile_standalone_from_prefix` — each installed header alone in a TU, include path = the
+  prefix only, `-std=c++17 -Wall -Wextra -Werror` (`/W4 /WX` on MSVC).
+- `install_prefix_is_relocatable` — move/copy the prefix to a second directory, delete the first, consume again.
+- `installed_config_has_no_build_or_source_paths` — no export/config file contains the source or build dir string.
+- `exported_target_is_namespaced_and_dependency_free` — consumer asserts `entropy::entropy` exists,
+  `INTERFACE_LINK_LIBRARIES` is empty (A9), no Boost include dir, and the un-namespaced `entropy` target is
+  not visible to the consumer.
+- `package_version_compatibility` — `find_package(entropy <current>)` and `find_package(entropy <older same-major>)`
+  succeed; a higher or different-major request fails with a clear message (policy A3); `PACKAGE_VERSION` equals
+  the project version.
+- `installed_cli_runs_from_prefix` — `<pfx>/bin/entropy_calculator -v` exits 0 with no runtime Boost on the path.
+- `install_honours_destdir` — `DESTDIR=<tmp> cmake --install` places everything under `<tmp><prefix>` only.
+- `consumer_example_matches_readme_snippet` — the `find_package`/`target_link_libraries` lines in the README
+  equal those in `examples/consumer/CMakeLists.txt` (doc-grep; shared with 06.4).
+
+Other consumption modes:
+
+- `add_subdirectory_consumption_builds_without_boost` — tiny project `add_subdirectory(<repo>)` with
+  `ENTROPY_BUILD_CLI=OFF ENTROPY_BUILD_TESTS=OFF`, Boost discovery disabled, links the build-tree alias
+  `entropy::entropy`; configures, builds, runs.
+- `add_subdirectory_does_not_modify_parent_flags` — the parent's `CMAKE_CXX_FLAGS` and `CMAKE_CXX_STANDARD` are
+  identical before and after the call (today the top level overwrites `CMAKE_CXX_FLAGS` on Clang/MSVC).
+- `fetchcontent_consumption_with_local_source` — offline: `FetchContent_Declare` with
+  `FETCHCONTENT_SOURCE_DIR_ENTROPY=<repo>`; same assertions as above.
+- `install_rules_absent_effect_on_default_build` — a plain `cmake --build` does not install anything and the
+  default test list is unchanged except for the new tests.
+
+CI contract (doc-grep on the workflow):
+
+- `ci_has_install_and_consume_job` — `.github/workflows/ci.yml` has a job named `install_and_consume` on the
+  Linux GCC leg at minimum (macOS/MSVC legs CI-verified only, A13) that runs the `install` label.
+
+Local verification is Linux/GCC (Clang if installed); macOS and MSVC are verified by the first CI run.

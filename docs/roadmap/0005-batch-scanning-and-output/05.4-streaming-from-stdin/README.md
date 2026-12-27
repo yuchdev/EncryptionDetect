@@ -1,7 +1,7 @@
 # 05.4 — Streaming from stdin
 
 **Milestone:** [/docs/roadmap/0005-batch-scanning-and-output/plan.md](/docs/roadmap/0005-batch-scanning-and-output/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As a pipeline author I want `cat dump | entropy_calculator -`
 to analyse stdin without a temporary file.

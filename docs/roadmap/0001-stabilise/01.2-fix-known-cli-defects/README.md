@@ -1,7 +1,7 @@
 # 01.2 — Fix known CLI defects
 
 **Milestone:** [/docs/roadmap/0001-stabilise/plan.md](/docs/roadmap/0001-stabilise/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As a user I want the `normal` and `linear` options to generate the
 distribution their names promise, so that generated datasets are correct.

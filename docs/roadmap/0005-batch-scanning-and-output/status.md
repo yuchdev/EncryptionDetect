@@ -4,9 +4,71 @@
 
 | Story | Title | Status |
 |-------|-------|--------|
-| 05.1 | Directory recursion and file lists | Not started |
-| 05.2 | JSON and CSV output | Not started |
-| 05.3 | Parallel scanning | Not started |
-| 05.4 | Streaming from stdin | Not started |
+| 05.1 | Directory recursion and file lists | Done |
+| 05.2 | JSON and CSV output | Done |
+| 05.3 | Parallel scanning | Done |
+| 05.4 | Streaming from stdin | Done |
+
+**Gate status (2026-11-11):** feature-reviewer blocker (stdout write failure) fixed. ctest green in Release `-Werror` and ASan+UBSan (610 tests); TSan batch subset 29/29 (609-test baseline); doc links clean. `--jobs 4` speedup ~4.0× on large files (target met; 1.67× on 256 KiB files). Not run: CI matrix, 1 GiB manual runs, `/pr-review` security pass.
+
+## Notes & decisions
+
+- Gap (05.1–05.4): every task spec had an empty `## Required tests`; named tests are now listed (derived only from Work, Success criteria and the edge cases requested at handoff). Scope, Work and Success criteria untouched. Tests marked `(pending A#)` are written against the architect default until a ruling is recorded under `### Rulings`.
+- Decision (carried from 0001–0004): Boost.Test header-only, ctest, fixed printed seeds, no new link dependencies on `entropy`, `[[deprecated]]` for one release, CHANGELOG line per behaviour change. Gates for this milestone: `-Werror`, ASan+UBSan (whole suite) and **ThreadSanitizer** (batch suite).
+- TSan plan (05.3): add CMake option `ENTROPY_SANITIZE` (`thread` or `address,undefined`, mutually exclusive); new build dir `build/m5tsan`; tests labelled `tsan` are the 05.3 pool/ordering/cancel tests plus the jsonl/json/csv parallel-equality tests; run with `ctest -L tsan`; `TSAN_OPTIONS=halt_on_error=1`; no suppressions without a written justification. CLI uses `std::thread` (Threads already linked per CLAUDE.md); the `entropy` library stays thread-agnostic (its objects are not shared between threads).
+- Manual, not CI: 05.3 `manual_parallel_speedup_1000_files` (>= 3x at `--jobs 4` on 4 cores, warm cache, best of 3), `manual_tsan_full_batch_run`; 05.4 `manual_stdin_throughput_1gib`. Procedures go to `docs/dev/batch_manual_runs.md`; results to be recorded here when measured.
+- Gap (05.1): "Use Boost.Filesystem already linked" contradicts the 0002 decision that the library has no Boost; the CLI may use it, but Boost.Filesystem's symlink/loop and `file_status` APIs differ from `std::filesystem`. Spec does not say which the walker uses first. The walker should hide the choice behind a thin seam so 06.3 swaps it.
+- Gap (05.1): the spec says `-f` accepts a directory, but 0001 defines `-f/--from-file`, `-r`, `-v`, `-h` as mutually exclusive and `--blocks` (0003) sits on `-f`. Interaction of `--include/--exclude/--max-size/-R/--follow-symlinks` with no directory or stdin is unspecified (usage error vs ignored).
+- Gap (05.1): exit-code table (0/1/2) is silent on 130 (cancel, 0002) and on the existing single-file behaviour (`-f missing` exits 1 today; the new table would make it 2). Needs ruling A2.
+- Gap (05.1): no "skipped" concept in the spec although `--max-size` implies it ("one result per file" vs. skipped files).
+- Gap (05.1): "visited-inode set" is POSIX-only; Windows equivalent (file ID / canonical path) is unspecified. Special files (FIFO, devices, `/proc`) are not mentioned; 0002 deferred `scan_file` robustness on them (opening a FIFO blocks).
+- Gap (05.2): `%.17g` in the spec conflicts with the shipped 04.6 JSON renderer, which prints shortest round-trip (`std::to_chars`). Both round-trip; the byte output differs. Also `schema` appears "in every object" while `json` is an array, and csv has no objects. 04.6 `--format json` currently prints one object per run and rejects `--format` with `--blocks`; both contradict 05.2 (array / nested `regions`). Migration: the old single-object output for one file changes shape (see A3, A5); needs a CHANGELOG line.
+- Gap (05.2): `docs/output_schema.md` is called for ("documented in") but not listed as a deliverable of the story's README success criteria; error row, skipped row, `seq`, csv columns, evidence encoding and invalid-UTF-8 name handling are undefined in the spec.
+- Gap (05.2): "File name containing ... non-ASCII bytes round-trips through each format" is impossible for invalid UTF-8 in JSON without an escape/side-field strategy; strategy unspecified.
+- Gap (05.3): `seq` is required for jsonl but the spec does not say whether jsonl lines are in completion order ("emitted as ready") or sorted; the "byte-identical jobs 1 vs 8" criterion covers only json and csv. Cancel "flushes what is complete" does not say whether completed rows after an unfinished earlier index are emitted.
+- Gap (05.3): `--jobs 0`, negative and huge values, and per-worker memory limits are unspecified; so is thread-creation failure.
+- Gap (05.3): the cancel flag from 0002 is a CLI-owned `shared_ptr<atomic<bool>>`; the `CancelHandler` is process-global (SIGINT), so only one batch can run per process; fine for the CLI, noted for tests (each case in its own process, as in 0002).
+- Gap (05.4): `scan_file`/`analyze_file` take a path; stdin needs a stream/fd entry point (the 0004 `report_scan.h` is path-based). Not specified whether `path` in output is `-`, `<stdin>` or null, whether `--max-size` applies, and how `-` combines with `-f`, `--files-from -`, `-R`, `-r`.
+- Gap (05.4): "progress as bytes processed": `ScanOptions` progress has `(done, total)`; unknown total convention (0?) is unspecified. Success criterion says "`Encrypted`/`Random`": the 0004 `DataClass` has no `Random` value (no new values, ruling 5); the test asserts `Encrypted`.
+- Ambiguity numbering: "A1..A12" refers to the 12-item list delivered with this handoff (A1 batch text/row model, A2 schema/error/exit codes/number format/invalid UTF-8, A3 json array shape with errors and cancel, A4 CSV columns/evidence/formula cells, A5 `--blocks` with directories/csv/`--format`, A6 glob dialect and directory/`-R` rules, A7 `--max-size` skip reporting, A8 symlinks/visited set/special files, A9 ordering and jsonl `seq`, A10 stdin conflicts, A11 thread pool/cancel/memory, A12 `output_schema.md` and stdin labelling/empty stdin). Rulings, once given, should be recorded here under `### Rulings`.
+
+### Rulings (user, 2026-11-11)
+
+All architect defaults A1–A12 accepted as stated in the audit handoff, specifically:
+- A2: a row is one input item (ok/error/skipped); numeric fields are `null`/empty on error and skipped rows; exit codes 130 > 2 > 0, with 1 only for usage errors; `-f missing` moves from exit 1 to 2 (CHANGELOG line); numbers keep the 04.6 shortest round-trip form (spec's `%.17g` wording superseded); invalid-UTF-8 names get U+FFFD in `path` plus `path_b64`.
+- A3: `--format json` is always a single array (even for one file), closed on cancel; this supersedes the 04.6 single-object output (CHANGELOG line); `schema: 1`.
+- A9: walks emit in byte-wise sorted relative-path order, `--files-from` in input order; `seq` is that index; rows (json, csv and jsonl alike) are flushed per row in `seq` order through a reorder buffer, so output is byte-identical for any `--jobs`.
+- A1, A4–A8, A10–A12: multi-file text repeats the 04.6 report with `==> path <==` separators; CSV columns/CRLF per audit; `--blocks` per file (json/jsonl nest `regions`, csv is a usage error); hand-written Boost-free glob matcher; `--max-size` inclusive with `skipped` rows; special files skipped; stdin label `-`; `std::thread` pool; `docs/output_schema.md` is a 05.2 deliverable.
+- Gate: ThreadSanitizer build is mandatory for 05.3 (and the batch suite).
+
+### 05.1 detail (Done)
+
+- Tests: `tests/src/test_batch_cli.cpp`, 64 POSIX tests (every named test in the spec plus 4 extras for the row model, text printer, parser, help); suite 399 -> 463, green in `build/m5` (Release, -Werror) and `build/m5asan` (ASan+UBSan). On Windows a single skip test is registered.
+- Row-model API (for 05.2-05.4): `BatchRow{seq, path, status (Ok|Error|Skipped), reason (row_reason::* code), error (message), optional<uint64> size_bytes, optional<Report> report}`; `BatchOutcome{rows, cancelled}`; `run_batch(items, config, on_row)` sequential with injectable `AnalyzeFunction` (05.3 parallelises here); `batch_exit_code`; `BatchTextPrinter`. Reasons: not-found, unreadable, is-a-directory, dangling-symlink, exceeds-max-size, not-regular-file, symlink-not-followed, symlink-loop, already-visited.
+- Deviations: `--max-size` accepts `g` (0003 `parse_size` is k/m only) and `0`; `--format json` with a directory/list is a usage error until 05.2; blocks mode also exits 2 on unreadable files and rejects directories; parse errors exit 1 (was 0); directory lines in `--files-from` are error rows (`is-a-directory`), not expanded; explicit files ignore include/exclude but honour `--max-size`; `stable_sort` replaced by `sort` (relative paths unique) because the test allocator counter does not override nothrow `new`.
+- Updated existing tests: `report_unreadable_file_exit_1`, `report_directory_argument_is_error`, `blocks_unreadable_file_exits_1`, `blocks_no_partial_result_on_error`.
 
 Back to: [/docs/roadmap/0005-batch-scanning-and-output/plan.md](/docs/roadmap/0005-batch-scanning-and-output/plan.md)
+
+### 05.2 detail (Done)
+
+- Tests: 55 new (518 total in build/m5; 514 with `-LE python`; ASan+UBSan build/m5asan 518/518, -Werror clean). `tests/src/test_output_formats.cpp`; python round-trip cases carry label `python` and skip when python3 is absent.
+- Renderer API (05.3/05.4): `BatchRenderer{name(), begin(), write(const BatchRow&) (rows in seq order, flushed per row), end(bool cancelled)}`; `make_batch_renderer(ReportFormat, out, diagnostics, separators)`; helpers `row_to_json`, `csv_header`, `row_to_csv`, `row_from_report`; `JsonWriter` in `report_json.h`; `BatchScanConfig::blocks` (`BlocksScanConfig`) fills `BatchRow::regions`. 05.3 must call `write` in seq order.
+- Deviations: `make_report_renderer(Json)` still returns the legacy 04.6 single-object renderer (kept for its unit goldens); the CLI uses `JsonBatchRenderer`. Skipped rows have null `size` (ruling read literally). `monte_carlo_pi` and format category are not in the schema. Generator (`-r`) json is an array of one row with path = description. json/jsonl `--blocks` reads each file twice (blocks, then report; regions classified by streaming). `--blocks` now allowed on directories and `--files-from`. CSV evidence `; ` joining is ambiguous if an evidence item contains `; `. Formula-leading CSV cells are documented, not escaped.
+- Existing tests changed deliberately: see the CHANGELOG 05.2 entry (nine tests in test_report_cli.cpp and test_batch_cli.cpp).
+
+### 05.4 detail (Done)
+
+- Implemented: `entropy_calculator -` (stdin, binary mode, single pass, no temp file, no whole-input buffering; 1 MiB chunk). Path label `-` (`./-` for a real file). Exclusive with `-f -r -R --include --exclude --follow-symlinks`, `--files-from -`, second `-` (exit 1, names both consumers); `- --files-from list` puts the stdin row first. `--max-size` stops after N+1 bytes (skipped row, null size); empty stdin = empty-stream result; read error = error row (reason `unreadable`, exit 2); SIGINT exit 130; progress in bytes (`total == 0`, `ConsoleProgress::Options::bytes_only`).
+- Tests: `tests/src/test_stdin_stream.cpp`, 47 cases (13 portable in-process, 33 POSIX process-level with piped stdin, Windows skip case, plus `manual_stdin_throughput_1gib` gated by `ENTROPY_RUN_LONG=1`). Success criterion test asserts `encrypted` for 1 MiB of random data. Manual procedure: `docs/dev/batch_manual_runs.md`.
+- Stdin reader API (05.3 depends on it): `WorkItem::Action::Stdin` via `stdin_item()`; `BatchScanConfig::stdin_scan` (`std::function<BatchRow(bool& cancelled)>`, run on ONE thread, never in parallel, emit its row first); `scan_stdin_row(StdinScanSettings{read, scan, max_size, blocks, error_text}, cancelled)`; `FdReader(fd, cancel)`; library `entropy::ReadFunction`, `kReadInterrupted`, `BlockStreamer{feed, finish}`, `block_entropy_stream` (byte-identical to `block_entropy_file`).
+- Deviations: `--jobs` does not exist yet, so `stdin_with_jobs_has_no_effect` checks the single-stream baseline; json/jsonl `--blocks` on stdin need stride == block size (usage error otherwise; text mode allows any stride); `stdin_tty_is_not_special_cased` and the Windows binary-mode test are docs/hook checks; FIFOs and `/dev/stdin` passed with `-f` remain `not-regular-file` skipped rows (0002 `scan_file` robustness closed only as far as stdin needs: `scan_file` unchanged).
+- Existing tests changed: none.
+
+### 05.3 detail (Done)
+
+- Implemented: `--jobs/-j N` (see CHANGELOG); fixed `std::thread` pool in `run_batch` (`detail::run_pool`), bounded reorder buffer (window 4 x workers), consumer = calling thread, stdin item first on the main thread, worker exceptions -> error rows, serialized progress, thread-creation failure -> fewer workers (zero -> serial). `ENTROPY_SANITIZE` CMake option (`thread` | `address,undefined`); CLI now really links `Threads::Threads` (previously only tests did).
+- Tests: `tests/src/test_parallel_scan.cpp`, 44 cases (28 in-process `tsan`, 1 POSIX `tsan`, 10 unit, 3 POSIX process-level incl. RSS and SIGINT, 2 manual gated by `ENTROPY_RUN_LONG=1`). Totals: 565 -> 609 in build/m5, build/m5asan and build/m5tsan (all green; TSan with `halt_on_error=1`, run via `setarch x86_64 -R` here). Manual: `manual_tsan_full_batch_run` clean; `manual_parallel_speedup_1000_files` on 8 threads: superseded by the reviewer's re-measurement on 1,000 files x 4 MiB, 8 cores, warm cache: jobs 1 5.16 s, jobs 2 2.53 s (2.0x), jobs 4 1.34 s (~4.0x), jobs 8 0.67 s (~7.7x), RSS 7-14 MB, output byte-identical across jobs. The 3x target is met for large files; the 256 KiB case (1.67x at jobs 4) is startup-dominated (see `docs/dev/batch_manual_runs.md`).
+- Rulings applied: A9 (jsonl is in seq order, so jsonl is byte-identical too), A11 (only the contiguous completed prefix is emitted on cancel; rows finished after a gap are dropped), `--jobs 0` = auto, >256/file count clamped, bad value exit 1.
+- Deviations: `BatchOutcome::rows` still retains every row (pre-existing 05.1 design), so memory is bounded for scanning/reordering but not for the retained rows; `--files-from -` is read completely before scanning (no incremental feed); memory test measures peak RSS of the CLI (alloc_counter counts calls, not bytes) and is skipped under TSan; `--jobs` is accepted and ignored with `-r`/stdin-only; extra short option `-j`; extra test `pool_backpressure_bounds_the_reorder_buffer`; waits use system-clock `wait_until` (GCC 11 TSan false "double lock" on `pthread_cond_clockwait`); test `jobs_jsonl_seq_sorted_after_stable_sort_equals_jobs1` uses `std::sort` (stable_sort clashes with `alloc_counter` under ASan); TSan needs `setarch -R` on this kernel.
+- Existing tests changed: none. Single-thread: the serial path (`jobs 1`) spawns no thread; the `entropy` library is untouched and all pre-existing tests pass; no separate before/after timing was taken.

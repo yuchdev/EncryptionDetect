@@ -1,0 +1,13 @@
+File:        corpus/encrypted/enc_random_64k.bin
+Size:        65,536 bytes
+Entropy:     7.997115 bits/byte
+Chi-square:  261.5 (p = 0.38)
+Mean:        127.88
+Serial corr: 0.0039
+Format:      none detected
+Verdict:     Encrypted (confidence 0.85)
+Evidence:    entropy 7.9971 bits per byte within threshold 0.011227 of 8;
+             chi-square p-value 0.3772 in (0.001, 0.999), serial correlation
+             0.0039 below 0.05; statistics alone cannot separate encrypted from
+             well-compressed data
+Min compressed size: 65,512 bytes

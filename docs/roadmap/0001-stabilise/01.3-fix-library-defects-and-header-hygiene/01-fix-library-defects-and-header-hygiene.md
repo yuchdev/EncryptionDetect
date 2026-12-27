@@ -29,3 +29,30 @@ isolation and a callback overload that actually calls back.
   for bit, for every fixture.
 
 ## Required tests
+
+As-built: `bc1c222` already added `<cassert>` to `shannon_entropy.h`. Still open:
+`std::locale::global` in the checker ctor, the `eof()`-before-`read()` loop,
+`std::move` on returned locals, deletion of the callback overload,
+`<cstdint>` check. Randomised tests use a fixed seed printed on failure.
+
+- `header_shannon_entropy_compiles_standalone` — a TU including only
+  `shannon_entropy.h` builds with `-Wall -Wextra -Werror` (`/W4 /WX` on MSVC);
+  registered as a build-only ctest/target.
+- `header_uint8_codecvt_compiles_standalone` — same for `uint8_codecvt.h`.
+- `callback_overload_removed` — a compile-fail check (ctest `WILL_FAIL` on a
+  build target) shows `shannon_entropy(first, last, callback)` no longer compiles.
+- `checker_ctor_leaves_global_locale_unchanged` — `std::locale()` name/facets
+  before and after constructing `ShannonEncryptionChecker` are identical.
+- `file_read_via_uint8_stream_still_works` — a file fixture is read correctly
+  without global locale installation (stream-local imbue).
+- `file_entropy_equals_buffer_entropy_bitwise` — for every fixture, the
+  `get_file_entropy` result equals `get_sequence_entropy` on the same bytes,
+  compared as exact `double` bit patterns.
+- `file_histogram_no_stale_byte_at_eof` — a 1-byte file and a 3-byte file
+  (distinct values) give entropies 0.0 and log2(3), exactly matching the buffer
+  path; proves no extra bin increment.
+- `empty_file_entropy_is_zero_and_no_phantom_byte` — a zero-length fixture
+  yields 0.0, not an entropy from one stale byte.
+- `file_size_not_multiple_of_buffer_matches_buffer` — fixtures of 64 KiB − 1,
+  64 KiB and 64 KiB + 1 bytes (generated with a fixed seed) agree bitwise with
+  the buffer path.

@@ -28,7 +28,40 @@ elseif(${WIN32})
     add_definitions(-D_SCL_SECURE_NO_WARNINGS)
 endif()
 
+# Sanitizer builds (05.3): ENTROPY_SANITIZE=thread | address,undefined (also: address, undefined). ThreadSanitizer
+# cannot be combined with the address/undefined family (configure error). The flags apply to every target of
+# the tree (library, CLI and tests), so the CLI the tests spawn is instrumented as well. -Werror is kept.
+set(ENTROPY_SANITIZE "" CACHE STRING "Sanitizers to build with: thread, or a comma list of address,undefined")
+if(ENTROPY_SANITIZE)
+    string(REPLACE "," ";" _entropy_san_list "${ENTROPY_SANITIZE}")
+    foreach(_san IN LISTS _entropy_san_list)
+        if(NOT _san MATCHES "^(thread|address|undefined)$")
+            message(FATAL_ERROR "ENTROPY_SANITIZE: unknown sanitizer '${_san}' (use thread, or address,undefined)")
+        endif()
+    endforeach()
+    if("thread" IN_LIST _entropy_san_list AND ("address" IN_LIST _entropy_san_list OR "undefined" IN_LIST _entropy_san_list))
+        message(FATAL_ERROR "ENTROPY_SANITIZE: 'thread' cannot be combined with 'address'/'undefined'")
+    endif()
+    if(MSVC)
+        message(FATAL_ERROR "ENTROPY_SANITIZE is only supported with GCC/Clang")
+    endif()
+    add_compile_options(-fsanitize=${ENTROPY_SANITIZE} -O1 -g -fno-omit-frame-pointer -Wall -Wextra -Werror)
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=${ENTROPY_SANITIZE}")
+    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -fsanitize=${ENTROPY_SANITIZE}")
+endif()
+
 add_subdirectory(entropy)
 add_subdirectory(entropy_calculator)
+
+option(ENTROPY_BUILD_BENCH "Build the throughput micro-benchmark (manual, not run in CI)" OFF)
+if(ENTROPY_BUILD_BENCH)
+    add_subdirectory(bench)
+endif()
+
+option(ENTROPY_BUILD_TESTS "Build tests" ON)
+if(ENTROPY_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 
 

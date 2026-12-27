@@ -1,7 +1,7 @@
 # 03.3 — CLI: `--blocks` mode
 
 **Milestone:** [/docs/roadmap/0003-block-entropy/plan.md](/docs/roadmap/0003-block-entropy/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As a CLI user I want `entropy_calculator -f file --blocks 4096`
 to print a table of regions, and `--blocks 4096 --raw` to print every block.

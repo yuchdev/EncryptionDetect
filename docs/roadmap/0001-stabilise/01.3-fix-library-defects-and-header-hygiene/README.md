@@ -1,7 +1,7 @@
 # 01.3 — Fix library defects and header hygiene
 
 **Milestone:** [/docs/roadmap/0001-stabilise/plan.md](/docs/roadmap/0001-stabilise/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As a library consumer I want headers that compile cleanly in
 isolation and a callback overload that actually calls back.

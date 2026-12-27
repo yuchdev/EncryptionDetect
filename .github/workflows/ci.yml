@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Bump BOOST_CACHE_REV to invalidate cached Boost builds. The Boost version
+  # itself is pinned in .github/scripts/build_boost.sh (and part of the key).
+  BOOST_CACHE_REV: "1"
+  BOOST_VERSION: "1.83.0"
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu-gcc
+            os: ubuntu-latest
+            toolset: gcc
+            cc: gcc
+            cxx: g++
+            config: Release
+            cxx_flags: "-O2 -Wall -Wextra -Werror"
+          - name: ubuntu-clang
+            os: ubuntu-latest
+            toolset: clang
+            cc: clang
+            cxx: clang++
+            config: Release
+            cxx_flags: "-O2 -Wall -Wextra -Werror"
+            boost_cxxflags: "-stdlib=libc++"
+            boost_linkflags: "-stdlib=libc++"
+          - name: macos-clang
+            os: macos-latest
+            toolset: clang
+            cc: clang
+            cxx: clang++
+            config: Release
+            cxx_flags: "-O2 -Wall -Wextra -Werror"
+          - name: windows-msvc
+            os: windows-latest
+            toolset: msvc
+            config: Release
+            # /external:* keeps third-party (Boost) headers out of /W4 /WX.
+            cxx_flags: "/O2 /Ob2 /DNDEBUG /W4 /WX /external:anglebrackets /external:W0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Clang + libc++ (Linux)
+        if: matrix.name == 'ubuntu-clang'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libc++-dev libc++abi-dev
+
+      - name: Cache Boost
+        id: boost-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.boost-install
+          key: boost-${{ env.BOOST_VERSION }}-${{ matrix.name }}-r${{ env.BOOST_CACHE_REV }}-${{ hashFiles('.github/scripts/build_boost.sh') }}
+
+      - name: Build Boost ${{ env.BOOST_VERSION }} (static; cache miss only)
+        if: steps.boost-cache.outputs.cache-hit != 'true'
+        run: >
+          bash .github/scripts/build_boost.sh
+          "${{ github.workspace }}/.boost-install"
+          "${{ matrix.toolset }}"
+          "${{ matrix.boost_cxxflags }}"
+          "${{ matrix.boost_linkflags }}"
+
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+          # Stop Git-Bash on Windows rewriting "/W4"-style flags as paths.
+          MSYS_NO_PATHCONV: "1"
+        # CMakeLists.txt overwrites CMAKE_CXX_FLAGS on Clang/MSVC, so the
+        # warning flags go into the per-config variable, which it leaves alone.
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+          -DENTROPY_BUILD_TESTS=ON
+          -DMY_BOOST_DIR="${{ github.workspace }}/.boost-install"
+          -DWINDOWS_BOOST_DIR="${{ github.workspace }}/.boost-install"
+          "-DCMAKE_CXX_FLAGS_RELEASE=${{ matrix.cxx_flags }}"
+
+      - name: Build
+        run: cmake --build build --config ${{ matrix.config }} --parallel 4
+
+      - name: Test
+        run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
+
+  sanitizers:
+    name: sanitizers (ubuntu-gcc, ASan+UBSan)
+    runs-on: ubuntu-latest
+    env:
+      SAN_FLAGS: "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Boost
+        id: boost-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.boost-install
+          key: boost-${{ env.BOOST_VERSION }}-ubuntu-gcc-r${{ env.BOOST_CACHE_REV }}-${{ hashFiles('.github/scripts/build_boost.sh') }}
+
+      - name: Build Boost ${{ env.BOOST_VERSION }} (static; cache miss only)
+        if: steps.boost-cache.outputs.cache-hit != 'true'
+        run: bash .github/scripts/build_boost.sh "${{ github.workspace }}/.boost-install" gcc
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Debug
+          -DENTROPY_BUILD_TESTS=ON
+          -DMY_BOOST_DIR="${{ github.workspace }}/.boost-install"
+          "-DCMAKE_CXX_FLAGS_DEBUG=-g -O1 -Wall -Wextra -Werror ${SAN_FLAGS}"
+          "-DCMAKE_EXE_LINKER_FLAGS=${SAN_FLAGS}"
+
+      - name: Build
+        run: cmake --build build --parallel 4
+
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: ctest --test-dir build --output-on-failure

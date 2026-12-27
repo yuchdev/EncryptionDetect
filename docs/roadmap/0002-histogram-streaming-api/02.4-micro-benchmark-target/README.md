@@ -1,7 +1,7 @@
 # 02.4 — Micro-benchmark target
 
 **Milestone:** [/docs/roadmap/0002-histogram-streaming-api/plan.md](/docs/roadmap/0002-histogram-streaming-api/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As a maintainer I want a repeatable throughput measurement so
 performance regressions are caught.

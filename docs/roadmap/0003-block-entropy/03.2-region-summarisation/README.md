@@ -1,7 +1,7 @@
 # 03.2 — Region summarisation
 
 **Milestone:** [/docs/roadmap/0003-block-entropy/plan.md](/docs/roadmap/0003-block-entropy/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As an analyst I want contiguous blocks of similar entropy merged
 into regions, so output for a 1 GiB file is a handful of lines, not 262,144.

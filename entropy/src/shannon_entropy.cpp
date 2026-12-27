@@ -1,14 +1,17 @@
 #include <entropy/shannon_entropy.h>
-#include <boost/filesystem.hpp>
-#include <fstream>
+#include <entropy/byte_histogram.h>
+#include <entropy/file_scanner.h>
+#include <stdexcept>
 #include <cassert>
 
 using namespace entropy;
 using namespace std;
-namespace fs = boost::filesystem;
 
-bool entropy::ShannonEncryptionChecker::interrupt_all_ = false;
-bool entropy::ShannonEncryptionChecker::load_uint8_codecvt_;
+std::shared_ptr<std::atomic<bool>> ShannonEncryptionChecker::interrupt_flag()
+{
+    static const std::shared_ptr<std::atomic<bool>> flag = std::make_shared<std::atomic<bool>>(false);
+    return flag;
+}
 
 std::map<ShannonEncryptionChecker::InformationEntropyEstimation, std::string> 
 ShannonEncryptionChecker::entropy_string_description_ = {
@@ -20,15 +23,20 @@ ShannonEncryptionChecker::entropy_string_description_ = {
 ShannonEncryptionChecker::ShannonEncryptionChecker()
 {
     assert(entropy_string_description_.size() == EntropyLevelSize);
-    if (false == load_uint8_codecvt_) {
-        std::locale::global(std::locale(std::locale(), new std::codecvt<uint8_t, char, std::mbstate_t>));
-        load_uint8_codecvt_ = true;
+}
+
+ShannonEncryptionChecker::ShannonEncryptionChecker(ThresholdPolicy policy, double safety_factor)
+    : policy_(policy), safety_factor_(safety_factor)
+{
+    if (!(safety_factor > 0.0) || !std::isfinite(safety_factor)) {
+        throw std::invalid_argument("safety_factor must be finite and positive");
     }
+    assert(entropy_string_description_.size() == EntropyLevelSize);
 }
 
 void ShannonEncryptionChecker::interrupt()
 {
-    interrupt_all_ = true;
+    interrupt_flag()->store(true);
 }
 
 std::string ShannonEncryptionChecker::get_information_description(InformationEntropyEstimation ent) const
@@ -42,14 +50,13 @@ std::string ShannonEncryptionChecker::get_information_description(InformationEnt
 
 size_t ShannonEncryptionChecker::min_compressed_size(double entropy, size_t sequence_size) const
 {
-    return static_cast<size_t>((entropy * sequence_size) / 8);
+    const uint64_t size64 = static_cast<uint64_t>(sequence_size);
+    return static_cast<size_t>((entropy * static_cast<double>(size64)) / 8);
 }
 
 double entropy::ShannonEncryptionChecker::get_file_entropy(const std::string& file_path) const
 {
-    uintmax_t file_size = fs::file_size(file_path);
-    std::vector<double> byte_probabilities = read_file_probabilities(file_path, file_size);
-    return shannon_entropy(byte_probabilities.begin(), byte_probabilities.end());
+    return read_file_histogram(file_path).entropy();
 }
 
 
@@ -60,105 +67,108 @@ void ShannonEncryptionChecker::set_callback(callback_t callback)
 
 double ShannonEncryptionChecker::get_sequence_entropy(const uint8_t* sequence_start, size_t sequence_size) const
 {
-    std::vector<double> byte_probabilities = read_stream_probabilities(sequence_start, sequence_size);
-    return shannon_entropy(byte_probabilities.begin(), byte_probabilities.end());
+    return read_stream_histogram(sequence_start, sequence_size).entropy();
 }
 
 ShannonEncryptionChecker::InformationEntropyEstimation
 ShannonEncryptionChecker::information_entropy_estimation(double entropy, size_t sequence_size) const
 {
-    double epsilon = estimated_epsilon(sequence_size);
-    if ((8.0 - entropy) < epsilon) {
+    // NaN and negative values (e.g. the -1.0 kernel error value) fail every comparison below
+    // or the explicit range check, so they are Unknown and never Encrypted.
+    if (std::isnan(entropy) || entropy < 0.0) {
+        return Unknown;
+    }
+    // entropy > 6.0 also guards tiny samples, where the Miller-Madow threshold exceeds 2 bits.
+    if (entropy > 6.0 && (8.0 - entropy) < randomness_threshold(sequence_size)) {
         return Encrypted;
     }
     if (entropy > 6.0) {
         return Binary;
     }
-    if (entropy >= 0. && entropy <= 6.0) {
-        return Plain;
-    }
-    // should not be here, entropy calculation error
-    assert(false);
-    return Unknown;
+    return Plain;
 }
 
-std::vector<double> ShannonEncryptionChecker::read_file_probabilities(const std::string& file_path, size_t file_size) const
+ByteHistogram ShannonEncryptionChecker::read_file_histogram(const std::string& file_path) const
 {
-    // probability of every byte of zero-sized file is 0
-    if (0 == file_size) {
-        return std::vector<double>(256);
+    // a zero-sized file yields an empty histogram (entropy 0.0)
+    ScanOptions options;
+    options.cancel = interrupt_flag();
+    if (callback_) {
+        const callback_t cb = callback_;
+        options.progress = [cb](uint64_t done, uint64_t) { cb(done); };
     }
 
-    uint8_t read_ahead_buffer[MAX_BUFFER_SIZE];
-
-    std::vector<size_t> bytes_distribution(256);
-    std::vector<double> bytes_frequencies(256);
-    std::basic_ifstream<uint8_t, std::char_traits<uint8_t>> file(file_path, std::ios::in | std::ios::binary);
-    file.rdbuf()->pubsetbuf(read_ahead_buffer, MAX_BUFFER_SIZE);
-
-    uint8_t one_byte{};
-    uintmax_t counter{};
-    while (!file.eof()) {
-
-        if (interrupt_all_) {
-            return std::vector<double>{};
-        }
-
-        file.read(reinterpret_cast<uint8_t*>(&one_byte), sizeof(uint8_t));
-        if (callback_) {
-            callback_(++counter);
-        }
-        ++bytes_distribution[one_byte];
+    ScanResult result = scan_file(file_path, options);
+    if (result.status == ScanStatus::Cancelled) {
+        throw scan_cancelled();
     }
-
-    for (size_t i = 0; i != 256; ++i) {
-        if (interrupt_all_) {
-            return std::vector<double>{};
-        }
-
-        bytes_frequencies[i] = static_cast<double>(bytes_distribution[i]) / file_size;
+    if (result.status != ScanStatus::Ok) {
+        throw std::runtime_error("cannot read file");
     }
-
-    return std::move(bytes_frequencies);
+    return result.histogram;
 }
 
-std::vector<double> ShannonEncryptionChecker::read_stream_probabilities(const uint8_t* sequence_start, size_t sequence_size) const
+ByteHistogram ShannonEncryptionChecker::read_stream_histogram(const uint8_t* sequence_start, size_t sequence_size) const
 {
+    ByteHistogram histogram;
+    const std::shared_ptr<std::atomic<bool>> interrupted = interrupt_flag();
+    if (interrupted->load(std::memory_order_relaxed)) {
+        throw scan_cancelled();
+    }
     if (0 == sequence_size) {
-        return std::move(std::vector<double>(256));
+        return histogram;
     }
 
-    std::vector<size_t> bytes_distribution(256);
-    std::vector<double> bytes_frequencies(256);
-
-    uintmax_t counter{};
-    for (size_t i = 0; i < sequence_size; ++i) {
-        if (interrupt_all_) {
-            return std::vector<double>{};
-        }
-
-        if (callback_) {
+    if (callback_) {
+        // deprecated per-byte progress contract: the callback sees every byte
+        uintmax_t counter{};
+        for (size_t i = 0; i < sequence_size; ++i) {
+            if (interrupted->load(std::memory_order_relaxed)) {
+                throw scan_cancelled();
+            }
             callback_(++counter);
+            histogram.update(sequence_start[i]);
         }
-
-        ++bytes_distribution[sequence_start[i]];
+        return histogram;
     }
 
-    for (size_t i = 0; i != 256; ++i) {
-        if (interrupt_all_) {
-            return std::vector<double>{};
+    // no callback: bulk update, observing the cancel flag between blocks
+    for (size_t offset = 0; offset < sequence_size; offset += MAX_BUFFER_SIZE) {
+        if (interrupted->load(std::memory_order_relaxed)) {
+            throw scan_cancelled();
         }
-
-        bytes_frequencies[i] = static_cast<double>(bytes_distribution[i]) / sequence_size;
+        const size_t block = std::min(MAX_BUFFER_SIZE, sequence_size - offset);
+        histogram.update(sequence_start + offset, block);
     }
-
-    return std::move(bytes_frequencies);
+    return histogram;
 }
 
-double ShannonEncryptionChecker::estimated_epsilon(size_t sample_size) const
+double ShannonEncryptionChecker::randomness_threshold(size_t sample_size) const
 {
-    // Note: numbers based on very approximate estimations (several test calculations)
-    // More reliable statistic should be collected for more exact results
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+    const bool legacy = (policy_ == ThresholdPolicy::LegacyThreshold);
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
+    if (legacy) {
+        return legacy_table_threshold(sample_size);
+    }
+    // Expected plug-in bias for 256 symbols: (K - 1) / (2 N ln 2) bits, K = 256.
+    const double n = sample_size == 0 ? 1.0 : static_cast<double>(sample_size);
+    constexpr double kLn2 = 0.69314718055994530942;
+    return safety_factor_ * 255.0 / (2.0 * n * kLn2);
+}
+
+double ShannonEncryptionChecker::legacy_table_threshold(size_t sample_size)
+{
     if (sample_size < (1024 * 1024)) {
         return 0.001;
     }

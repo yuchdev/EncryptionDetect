@@ -1,7 +1,7 @@
 # 05.1 — Directory recursion and file lists
 
 **Milestone:** [/docs/roadmap/0005-batch-scanning-and-output/plan.md](/docs/roadmap/0005-batch-scanning-and-output/plan.md)
-**Status:** Not started
+**Status:** Done
 
 As a user I want to point the tool at a directory, a glob, or a
 list of paths on stdin and get one result per file.
